@@ -38,6 +38,14 @@ public enum EdgeDock
     Bottom,
 }
 
+public enum EdgeUsageWindow
+{
+    FiveHour,
+    Weekly,
+}
+
+public sealed record UsageWindowSnapshot(int? RemainingPercent, DateTimeOffset? ResetAt);
+
 public sealed record UsageSnapshot(
     string AccountName,
     string AccountEmail,
@@ -51,6 +59,9 @@ public sealed record UsageSnapshot(
     UsageSource Source,
     string? Warning)
 {
+    public UsageWindowSnapshot? FiveHourWindow { get; init; }
+    public UsageWindowSnapshot? WeeklyWindow { get; init; }
+
     public static UsageSnapshot Empty(string warning) => new(
         "未登录",
         string.Empty,
@@ -85,4 +96,5 @@ public sealed class AppSettings
     public double WindowScale { get; set; } = 1.0;
     public int RefreshMinutes { get; set; } = 1;
     public bool StartWidgetMode { get; set; }
+    public EdgeUsageWindow EdgeUsageWindow { get; set; } = EdgeUsageWindow.FiveHour;
 }

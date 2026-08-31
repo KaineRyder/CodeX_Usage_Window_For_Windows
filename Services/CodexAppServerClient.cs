@@ -13,7 +13,11 @@ public sealed record AppServerUsageResult(
     int RemainingPercent,
     int? AvailableResetCount,
     DateTimeOffset? NextResetAt,
-    decimal? CreditsRemaining);
+    decimal? CreditsRemaining)
+{
+    public UsageWindowSnapshot? FiveHourWindow { get; init; }
+    public UsageWindowSnapshot? WeeklyWindow { get; init; }
+}
 
 public sealed record AppServerAccountResult(
     string? DisplayName,
@@ -524,7 +528,13 @@ public sealed class CodexAppServerClient : IDisposable
         var creditsRemaining = TryGetObject(payload.Value, "credits", out var creditDetails)
             ? GetDecimal(creditDetails, "balance")
             : null;
-        return new AppServerUsageResult(plan, model, remaining, resetCount, resetAt, creditsRemaining);
+        return new AppServerUsageResult(plan, model, remaining, resetCount, resetAt, creditsRemaining)
+        {
+            // Codex exposes the rolling five-hour and weekly windows as
+            // primary and secondary respectively.
+            FiveHourWindow = primary is null ? null : new UsageWindowSnapshot(100 - primary.UsedPercent, primary.ResetsAt),
+            WeeklyWindow = secondary is null ? null : new UsageWindowSnapshot(100 - secondary.UsedPercent, secondary.ResetsAt),
+        };
     }
 
     private static JsonElement? FindPreferredPayload(JsonElement result)

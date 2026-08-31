@@ -47,9 +47,7 @@ public partial class MainWindow : Window
 
     private const double FullDesignWidth = 880;
     private const double FullDesignHeight = 310;
-    private const double WidgetDesignSize = 262;
     private const double FullToWidgetWidth = 620;
-    private const double AutomaticUiScaleFloor = 0.68;
 
     private AppSettings _settings;
     private HwndSource? _source;
@@ -106,6 +104,7 @@ public partial class MainWindow : Window
         // the fresh full card into an edge strip.
         _suppressWindowEvents = true;
         _settings.WindowScale = Math.Clamp(_settings.WindowScale, 0.8, 1.4);
+        SynchronizeStartupRegistration();
         // Start from the design size and apply the persisted window scale to
         // the native window bounds. Content and border remain one layout.
         Width = 880 * _settings.WindowScale;
@@ -296,7 +295,6 @@ public partial class MainWindow : Window
             }
         }
 
-        ApplyAutomaticUiScale();
         UpdateCardClip();
     }
 
@@ -307,20 +305,6 @@ public partial class MainWindow : Window
         if (CardBorder.ActualWidth <= 0 || CardBorder.ActualHeight <= 0) return;
         var radius = GetCurrentCardRadius();
         CardBorder.Clip = new RectangleGeometry(new Rect(0, 0, CardBorder.ActualWidth, CardBorder.ActualHeight), radius, radius);
-    }
-
-    private void ApplyAutomaticUiScale()
-    {
-        if (!IsLoaded) return;
-
-        var designWidth = _mode == DisplayMode.Widget ? WidgetDesignSize : FullDesignWidth;
-        var designHeight = _mode == DisplayMode.Widget ? WidgetDesignSize : FullDesignHeight;
-        var scale = _mode == DisplayMode.Edge
-            ? 1.0
-            : Math.Clamp(Math.Min(1.0, Math.Min(Width / designWidth, Height / designHeight)), AutomaticUiScaleFloor, 1.0);
-
-        AutomaticUiScaleTransform.ScaleX = scale;
-        AutomaticUiScaleTransform.ScaleY = scale;
     }
 
     private void MaybeEnterWidgetForNarrowWindow()
@@ -409,7 +393,6 @@ public partial class MainWindow : Window
         }
 
         _appliedWindowScale = scale;
-        ApplyAutomaticUiScale();
         MaybeEnterWidgetForNarrowWindow();
     }
 
@@ -540,32 +523,51 @@ public partial class MainWindow : Window
             return;
         }
 
-        var right = _resizeStartBounds.Right;
-        var bottom = _resizeStartBounds.Bottom;
-        var left = _resizeStartBounds.Left;
-        var top = _resizeStartBounds.Top;
-        var width = _resizeStartBounds.Width;
-        var height = _resizeStartBounds.Height;
+        UpdateFullResize(deltaX, deltaY);
+    }
 
-        if (_resizeDirection.HasFlag(ResizeDirection.Left))
-        {
-            left = Math.Clamp(_resizeStartBounds.Left + deltaX, right - MaxWidth, right - MinWidth);
-            width = right - left;
-        }
-        else if (_resizeDirection.HasFlag(ResizeDirection.Right))
-        {
-            width = Math.Clamp(_resizeStartBounds.Width + deltaX, MinWidth, MaxWidth);
-        }
+    private void UpdateFullResize(double deltaX, double deltaY)
+    {
+        var start = _resizeStartBounds;
+        var right = start.Right;
+        var bottom = start.Bottom;
+        var hasLeft = _resizeDirection.HasFlag(ResizeDirection.Left);
+        var hasRight = _resizeDirection.HasFlag(ResizeDirection.Right);
+        var hasTop = _resizeDirection.HasFlag(ResizeDirection.Top);
+        var hasBottom = _resizeDirection.HasFlag(ResizeDirection.Bottom);
+        var hasHorizontal = hasLeft || hasRight;
+        var hasVertical = hasTop || hasBottom;
+        var aspectRatio = FullDesignWidth / FullDesignHeight;
 
-        if (_resizeDirection.HasFlag(ResizeDirection.Top))
-        {
-            top = Math.Clamp(_resizeStartBounds.Top + deltaY, bottom - MaxHeight, bottom - MinHeight);
-            height = bottom - top;
-        }
-        else if (_resizeDirection.HasFlag(ResizeDirection.Bottom))
-        {
-            height = Math.Clamp(_resizeStartBounds.Height + deltaY, MinHeight, MaxHeight);
-        }
+        var desiredWidth = start.Width;
+        var desiredHeight = start.Height;
+        if (hasLeft) desiredWidth = right - (start.Left + deltaX);
+        else if (hasRight) desiredWidth = start.Width + deltaX;
+        if (hasTop) desiredHeight = bottom - (start.Top + deltaY);
+        else if (hasBottom) desiredHeight = start.Height + deltaY;
+
+        // The full card is a wide, single-row composition. Keep that ratio
+        // while the native constraints allow it; at the compact boundary the
+        // existing Full -> Widget hand-off may temporarily use the full-mode
+        // minimum height before switching to the square layout on mouse-up.
+        var width = hasVertical && !hasHorizontal
+            ? desiredHeight * aspectRatio
+            : hasHorizontal
+                ? (hasVertical ? Math.Max(desiredWidth, desiredHeight * aspectRatio) : desiredWidth)
+                : start.Width;
+        var minWidth = MinWidth;
+        var maxWidth = Math.Min(MaxWidth, MaxHeight * aspectRatio);
+        width = Math.Clamp(width, minWidth, maxWidth);
+        var height = width / aspectRatio;
+        if (height < MinHeight) height = MinHeight;
+        if (height > MaxHeight) height = MaxHeight;
+
+        var left = hasLeft ? right - width
+            : hasRight ? start.Left
+            : start.Left + (start.Width - width) / 2;
+        var top = hasTop ? bottom - height
+            : hasBottom ? start.Top
+            : start.Top + (start.Height - height) / 2;
 
         ApplyWindowBounds(new Rect(left, top, width, height));
     }
@@ -658,7 +660,13 @@ public partial class MainWindow : Window
     {
         while (source is not null)
         {
-            if (source is System.Windows.Controls.Primitives.ButtonBase || source is System.Windows.Controls.ComboBox || source is System.Windows.Controls.Slider || source is System.Windows.Controls.Primitives.TextBoxBase || source is System.Windows.Controls.Primitives.ScrollBar || source is Thumb)
+            if (source is System.Windows.Controls.Primitives.ButtonBase ||
+                source is System.Windows.Controls.ComboBox ||
+                source is System.Windows.Controls.ComboBoxItem ||
+                source is System.Windows.Controls.Slider ||
+                source is System.Windows.Controls.Primitives.TextBoxBase ||
+                source is System.Windows.Controls.Primitives.ScrollBar ||
+                source is Thumb)
             {
                 return true;
             }
@@ -740,19 +748,51 @@ public partial class MainWindow : Window
 
     private void UpdateSnapshotUi(UsageSnapshot snapshot)
     {
-        var percent = snapshot.RemainingPercent;
-        var percentText = percent.HasValue ? $"{percent}%" : "—";
+        var fiveHour = snapshot.FiveHourWindow;
+        var weekly = snapshot.WeeklyWindow;
+        var percent = _settings.EdgeUsageWindow == EdgeUsageWindow.Weekly
+            ? weekly?.RemainingPercent ?? snapshot.RemainingPercent
+            : fiveHour?.RemainingPercent ?? snapshot.RemainingPercent;
+        var fiveHourText = FormatPercent(fiveHour?.RemainingPercent);
+        var weeklyText = FormatPercent(weekly?.RemainingPercent);
+        var percentText = FormatPercent(percent);
         var ringBrush = GetRingBrush(percent);
+        var weeklyBrush = GetRingBrush(weekly?.RemainingPercent);
 
-        MainRing.Value = percent ?? 0;
-        WidgetRing.Value = percent ?? 0;
+        MainRing.Value = fiveHour?.RemainingPercent ?? percent ?? 0;
+        MainWeeklyRing.Value = weekly?.RemainingPercent ?? 0;
+        WidgetRing.Value = fiveHour?.RemainingPercent ?? percent ?? 0;
+        WidgetWeeklyRing.Value = weekly?.RemainingPercent ?? 0;
         MainRing.ProgressBrush = ringBrush;
+        MainWeeklyRing.ProgressBrush = weeklyBrush;
         WidgetRing.ProgressBrush = ringBrush;
+        WidgetWeeklyRing.ProgressBrush = weeklyBrush;
         HorizontalEdgeProgress.Foreground = ringBrush;
         VerticalEdgeProgress.Foreground = ringBrush;
 
-        MainPercentText.Text = percentText;
-        WidgetPercentText.Text = percentText;
+        MainPercentText.Text = fiveHourText;
+        MainWeeklyPercentText.Text = weeklyText;
+        WidgetPercentText.Text = fiveHourText;
+        WidgetWeeklyPercentText.Text = weeklyText;
+        var hasFiveHour = fiveHour is not null;
+        var hasWeekly = weekly is not null;
+        MainWeeklyRing.Visibility = hasWeekly && hasFiveHour ? Visibility.Visible : Visibility.Collapsed;
+        WidgetWeeklyRing.Visibility = hasWeekly && hasFiveHour ? Visibility.Visible : Visibility.Collapsed;
+        MainWeeklyPercentText.Visibility = hasWeekly && hasFiveHour ? Visibility.Visible : Visibility.Collapsed;
+        MainWeeklyLabel.Visibility = hasWeekly && hasFiveHour ? Visibility.Visible : Visibility.Collapsed;
+        WidgetWeeklyPercentText.Visibility = hasWeekly && hasFiveHour ? Visibility.Visible : Visibility.Collapsed;
+        WidgetWeeklyLabel.Visibility = hasWeekly && hasFiveHour ? Visibility.Visible : Visibility.Collapsed;
+        MainFiveHourLabel.Text = hasFiveHour ? "五小时" : "周额度";
+        WidgetFiveHourLabel.Text = hasFiveHour ? "五小时" : "周额度";
+        if (!hasFiveHour && hasWeekly)
+        {
+            MainRing.Value = weekly!.RemainingPercent ?? 0;
+            MainRing.ProgressBrush = weeklyBrush;
+            WidgetRing.Value = weekly.RemainingPercent ?? 0;
+            WidgetRing.ProgressBrush = weeklyBrush;
+            MainPercentText.Text = weeklyText;
+            WidgetPercentText.Text = weeklyText;
+        }
         RemainingText.Text = $"剩余 {percentText}";
         HorizontalEdgePercent.Text = percentText;
         VerticalEdgePercent.Text = percentText;
@@ -765,15 +805,26 @@ public partial class MainWindow : Window
             : $"Codex · {planText}";
         UpdateProfileUi(snapshot);
         ModelText.Text = string.IsNullOrWhiteSpace(snapshot.ModelName) ? "Codex CLI" : snapshot.ModelName;
-        var relativeReset = snapshot.NextResetAt.HasValue
-            ? FormatRelative(snapshot.NextResetAt.Value)
-            : null;
-        ResetSummaryText.Text = relativeReset is not null ? $"5h / 7d 周期 · {relativeReset} 后重置" : "5h / 7d 周期 · 等待同步";
-        CycleText.Text = relativeReset is not null ? $"下次重置 · {relativeReset}" : "等待同步";
-        HorizontalEdgeReset.Text = relativeReset is not null ? $"重置 {relativeReset}" : "重置 —";
-        VerticalEdgeReset.Text = relativeReset ?? "—";
         FooterText.Text = $"可用重置次数：{(snapshot.AvailableResetCount?.ToString() ?? "—")} · 更新于 {snapshot.UpdatedAt.LocalDateTime:yyyy/MM/dd HH:mm}";
         CreditsText.Text = snapshot.CreditsRemaining.HasValue ? $"credit {snapshot.CreditsRemaining.Value:0.##}" : string.Empty;
+        var fiveHourResetText = FormatReset(fiveHour?.ResetAt);
+        var weeklyResetText = FormatReset(weekly?.ResetAt);
+        var resetParts = new List<string>();
+        if (hasFiveHour) resetParts.Add($"五小时 {fiveHourText} · {fiveHourResetText}");
+        if (hasWeekly) resetParts.Add($"周额度 {weeklyText} · {weeklyResetText}");
+        ResetSummaryText.Text = string.Join("  |  ", resetParts);
+        var cycleParts = new List<string>();
+        if (hasFiveHour) cycleParts.Add($"五小时重置 {fiveHourResetText}");
+        if (hasWeekly) cycleParts.Add($"周额度重置 {weeklyResetText}");
+        CycleText.Text = string.Join(" · ", cycleParts);
+        var widgetParts = new List<string>();
+        if (hasFiveHour) widgetParts.Add($"五小时 · {fiveHourResetText}");
+        if (hasWeekly) widgetParts.Add($"周额度 · {weeklyResetText}");
+        WidgetResetText.Text = string.Join("   ", widgetParts);
+        var useWeekly = _settings.EdgeUsageWindow == EdgeUsageWindow.Weekly && hasWeekly || !hasFiveHour;
+        var selectedResetText = useWeekly ? weeklyResetText : fiveHourResetText;
+        HorizontalEdgeReset.Text = $"{(useWeekly ? "周额度" : "五小时")} · {selectedResetText}";
+        VerticalEdgeReset.Text = selectedResetText;
         // Authentication state belongs to Settings, beside the auth action.
         // Keep the main card focused on usage/sync state instead of duplicating
         // login errors in the overview.
@@ -785,6 +836,12 @@ public partial class MainWindow : Window
             : GetResourceBrush("MutedBrush");
         UpdateLoginUi(snapshot);
     }
+
+    private static string FormatPercent(int? percent) => percent.HasValue ? $"{percent}%" : "—";
+
+    private static string FormatReset(DateTimeOffset? resetAt) => resetAt.HasValue ? FormatRelative(resetAt.Value) : "等待同步";
+
+    private string EdgeUsageLabel() => _settings.EdgeUsageWindow == EdgeUsageWindow.Weekly ? "周额度" : "五小时";
 
     private static bool IsLoggedInSnapshot(UsageSnapshot snapshot)
     {
@@ -903,6 +960,7 @@ public partial class MainWindow : Window
             OpacitySlider.Value = _settings.Opacity * 100;
             OpacityValueText.Text = $"{Math.Round(_settings.Opacity * 100)}%";
             RefreshIntervalCombo.SelectedIndex = _settings.RefreshMinutes switch { 1 => 0, 5 => 1, _ => 2 };
+            EdgeUsageWindowCombo.SelectedIndex = _settings.EdgeUsageWindow == EdgeUsageWindow.Weekly ? 1 : 0;
             ThemeCombo.SelectedIndex = _settings.Theme switch { "Dark" => 1, "System" => 2, _ => 0 };
             CornerRadiusSlider.Value = _settings.CornerRadius;
             WindowScaleSlider.Value = _settings.WindowScale * 100;
@@ -965,9 +1023,9 @@ public partial class MainWindow : Window
     private static string FormatRelative(DateTimeOffset value)
     {
         var delta = value - DateTimeOffset.Now;
-        if (delta.TotalDays >= 1) return $"{(int)delta.TotalDays}d {delta.Hours}h {delta.Minutes}m";
-        if (delta.TotalHours >= 1) return $"{(int)delta.TotalHours}h {delta.Minutes}m";
-        return $"{Math.Max(1, (int)delta.TotalMinutes)}m";
+        if (delta.TotalDays >= 1) return $"{(int)delta.TotalDays}天 {delta.Hours}小时 {delta.Minutes}分钟";
+        if (delta.TotalHours >= 1) return $"{(int)delta.TotalHours}小时 {delta.Minutes}分钟";
+        return $"{Math.Max(1, (int)delta.TotalMinutes)}分钟";
     }
 
     private void ModeButton_Click(object sender, RoutedEventArgs e)
@@ -1085,6 +1143,15 @@ public partial class MainWindow : Window
         {
             ApplyWindowConstraintsForMode();
             _suppressWindowEvents = false;
+            // The resize thumbs sit above the content (ZIndex=100). Keep
+            // them completely out of the hit-test tree while settings are
+            // shown; otherwise they can swallow clicks on ComboBoxes and
+            // buttons after the restore animation completes.
+            if (SettingsView.Visibility == Visibility.Visible)
+            {
+                ResizeThumbLayer.Visibility = Visibility.Collapsed;
+                ResizeThumbLayer.IsHitTestVisible = false;
+            }
             completed?.Invoke();
         });
     }
@@ -1234,6 +1301,9 @@ public partial class MainWindow : Window
             FullView.Visibility = Visibility.Collapsed;
             WidgetView.Visibility = Visibility.Collapsed;
             EdgeView.Visibility = Visibility.Collapsed;
+            System.Windows.Controls.Panel.SetZIndex(CardBorder, 200);
+            ResizeThumbLayer.Visibility = Visibility.Collapsed;
+            ResizeThumbLayer.IsHitTestVisible = false;
         }
 
         // The edge strip is only 56 DIPs tall. Always validate/restore the
@@ -1248,6 +1318,9 @@ public partial class MainWindow : Window
         if (_mode == DisplayMode.Widget) WidgetView.Visibility = Visibility.Visible;
         else if (_mode == DisplayMode.Edge) EdgeView.Visibility = Visibility.Visible;
         else FullView.Visibility = Visibility.Visible;
+        System.Windows.Controls.Panel.SetZIndex(CardBorder, 0);
+        ResizeThumbLayer.Visibility = _mode == DisplayMode.Edge ? Visibility.Collapsed : Visibility.Visible;
+        ResizeThumbLayer.IsHitTestVisible = !_isLocked && _mode != DisplayMode.Edge;
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Hide();
@@ -1322,9 +1395,42 @@ public partial class MainWindow : Window
 
     private void LaunchOnStartToggle_Click(object sender, RoutedEventArgs e)
     {
-        _settings.LaunchOnStart = LaunchOnStartToggle.IsChecked == true;
-        try { _startupService.SetEnabled(_settings.LaunchOnStart); } catch { }
+        var enabled = LaunchOnStartToggle.IsChecked == true;
+        try
+        {
+            _startupService.SetEnabled(enabled);
+            _settings.LaunchOnStart = enabled;
+        }
+        catch (Exception exception)
+        {
+            LaunchOnStartToggle.IsChecked = !enabled;
+            System.Windows.MessageBox.Show(
+                this,
+                $"无法修改开机自启动设置：{exception.Message}",
+                "开机自启动",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Warning);
+            return;
+        }
+
         SaveSettings();
+    }
+
+    private void SynchronizeStartupRegistration()
+    {
+        try
+        {
+            // Keep the Windows startup entry aligned with the persisted option
+            // on every launch, including first launch and after an app update.
+            _startupService.SetEnabled(_settings.LaunchOnStart);
+        }
+        catch (Exception exception)
+        {
+            // HKCU normally does not require elevation. If it is unavailable,
+            // do not leave the UI claiming that startup registration worked.
+            Debug.WriteLine($"Unable to configure Windows startup: {exception}");
+            _settings.LaunchOnStart = false;
+        }
     }
 
     private void SnapToEdgeToggle_Click(object sender, RoutedEventArgs e)
@@ -1441,6 +1547,14 @@ public partial class MainWindow : Window
         SaveSettings();
     }
 
+    private void EdgeUsageWindowCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _isApplyingSettings || EdgeUsageWindowCombo.SelectedItem is not ComboBoxItem item) return;
+        _settings.EdgeUsageWindow = item.Tag?.ToString() == "Weekly" ? EdgeUsageWindow.Weekly : EdgeUsageWindow.FiveHour;
+        UpdateSnapshotUi(_viewModel.Snapshot);
+        SaveSettings();
+    }
+
     private void HighColorButton_Click(object sender, RoutedEventArgs e) => ChooseColor(HighColorButton, "充足状态", value => _settings.HighColor = value);
     private void MidColorButton_Click(object sender, RoutedEventArgs e) => ChooseColor(MidColorButton, "注意状态", value => _settings.MidColor = value);
     private void LowColorButton_Click(object sender, RoutedEventArgs e) => ChooseColor(LowColorButton, "紧张状态", value => _settings.LowColor = value);
@@ -1475,9 +1589,13 @@ public partial class MainWindow : Window
     {
         ApplyCardRadius();
         MainRing.StrokeThickness = 12;
+        MainWeeklyRing.StrokeThickness = 9;
         WidgetRing.StrokeThickness = 12;
+        WidgetWeeklyRing.StrokeThickness = 8;
         MainRing.InvalidateVisual();
+        MainWeeklyRing.InvalidateVisual();
         WidgetRing.InvalidateVisual();
+        WidgetWeeklyRing.InvalidateVisual();
         CornerRadiusValueText.Text = $"{Math.Round(_settings.CornerRadius)}px";
         WindowScaleValueText.Text = $"{Math.Round(_settings.WindowScale * 100)}%";
         UpdateCardClip();
@@ -1563,7 +1681,9 @@ public partial class MainWindow : Window
         AvatarFrame.BorderBrush = System.Windows.Media.Brushes.Transparent;
         AvatarFrame.BorderThickness = new Thickness(0);
         MainRing.TrackBrush = GetResourceBrush("RingTrackBrush");
+        MainWeeklyRing.TrackBrush = GetResourceBrush("RingTrackBrush");
         WidgetRing.TrackBrush = GetResourceBrush("RingTrackBrush");
+        WidgetWeeklyRing.TrackBrush = GetResourceBrush("RingTrackBrush");
 
         foreach (var text in FindVisualChildren<TextBlock>(this))
         {

@@ -276,17 +276,10 @@
         <Setter.Value>
           <ControlTemplate TargetType="ComboBox">
             <Grid>
-              <ToggleButton x:Name="ToggleButton"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Focusable="False"
-                            ClickMode="Press"
-                            IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+              <ToggleButton x:Name="ToggleButton" Background="Transparent" BorderThickness="0" Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                 <ToggleButton.Template>
                   <ControlTemplate TargetType="ToggleButton">
-                    <Border Background="Transparent" CornerRadius="14">
-                      <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
-                    </Border>
+                    <Border Background="Transparent" CornerRadius="14"><ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch" /></Border>
                   </ControlTemplate>
                 </ToggleButton.Template>
                 <Border x:Name="ComboBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" Padding="{TemplateBinding Padding}">
@@ -296,19 +289,10 @@
                   </Grid>
                 </Border>
               </ToggleButton>
-              <Popup x:Name="PART_Popup"
-                     AllowsTransparency="True"
-                     IsOpen="{TemplateBinding IsDropDownOpen}"
-                     Placement="Bottom"
-                     PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
-                     VerticalOffset="6"
-                     PopupAnimation="Fade"
-                     StaysOpen="False">
+              <Popup x:Name="PART_Popup" AllowsTransparency="True" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}" VerticalOffset="6" PopupAnimation="Fade" StaysOpen="False">
                 <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="260" Background="{DynamicResource SectionBrush}" BorderBrush="{DynamicResource SectionBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="5">
                   <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="5" Direction="270" Color="#000000" Opacity="0.24" /></Border.Effect>
-                  <ScrollViewer CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
-                  </ScrollViewer>
+                  <ScrollViewer CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" /></ScrollViewer>
                 </Border>
               </Popup>
             </Grid>
@@ -401,9 +385,9 @@
     </Style>
   </Window.Resources>
 
-  <!-- WindowSurface is the real client area. It must stretch with the window;
-       scaling the layout root and then dividing its Width/Height causes WPF to
-       reflow the page at an oversized logical size and crop it at small scales. -->
+  <!-- WindowSurface is the real client area. FullView below keeps a fixed
+       design canvas so WPF lays out the card once and Viewbox scales it as a
+       single unit whenever the native window is resized. -->
   <Grid x:Name="WindowSurface"
         HorizontalAlignment="Stretch"
         VerticalAlignment="Stretch"
@@ -419,14 +403,15 @@
       <DropShadowEffect x:Name="CardShadow" BlurRadius="26" ShadowDepth="8" Direction="270" Color="#8D775C" Opacity="0.22" />
     </Border.Effect>
 
-    <Grid x:Name="ShellGrid" RenderTransformOrigin="0.5,0.5">
-      <!-- The content shrinks automatically only when the native window becomes
-           smaller than its design size. There is no user-facing UI scale knob. -->
-      <Grid.RenderTransform>
-        <ScaleTransform x:Name="AutomaticUiScaleTransform" ScaleX="1" ScaleY="1" />
-      </Grid.RenderTransform>
-      <!-- Full horizontal card -->
-      <Grid x:Name="FullView" Margin="28,22,28,21">
+    <Grid x:Name="ShellGrid">
+      <!-- Full content uses a fixed design canvas and a single responsive
+           Viewbox scale. Both directions are enabled so enlarging the native
+           window also enlarges the content instead of leaving a tiny card in
+           a large empty surface. -->
+      <Viewbox x:Name="FullView" Stretch="Uniform" StretchDirection="Both">
+        <Grid Width="856" Height="286">
+          <!-- Full horizontal card -->
+          <Grid x:Name="FullCanvas" Margin="28,22,28,21">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="280" />
           <ColumnDefinition Width="1" />
@@ -438,12 +423,17 @@
             <TextBlock Text="本周期剩余用量" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
             <Grid Width="196" Height="196" Margin="0,7,0,0">
               <controls:ProgressRing x:Name="MainRing" Value="0" StrokeThickness="12" ProgressBrush="{DynamicResource AccentBrush}" TrackBrush="{DynamicResource RingTrackBrush}" />
+              <Grid Margin="25">
+                <controls:ProgressRing x:Name="MainWeeklyRing" Value="0" StrokeThickness="9" ProgressBrush="{DynamicResource SuccessBrush}" TrackBrush="{DynamicResource RingTrackBrush}" />
+              </Grid>
               <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock x:Name="MainPercentText" Text="—" HorizontalAlignment="Center" Foreground="{DynamicResource InkBrush}" FontSize="42" FontWeight="Bold" FontFamily="Segoe UI Variable" />
-                <TextBlock Text="剩余" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,4,0,0" />
+                <TextBlock x:Name="MainPercentText" Text="—" HorizontalAlignment="Center" Foreground="{DynamicResource InkBrush}" FontSize="30" FontWeight="Bold" FontFamily="Segoe UI Variable" />
+                <TextBlock x:Name="MainFiveHourLabel" Text="五小时" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}" FontSize="10" />
+                <TextBlock x:Name="MainWeeklyPercentText" Text="—" HorizontalAlignment="Center" Foreground="{DynamicResource InkBrush}" FontSize="19" FontWeight="Bold" Margin="0,3,0,0" />
+                <TextBlock x:Name="MainWeeklyLabel" Text="周额度" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}" FontSize="10" />
               </StackPanel>
             </Grid>
-            <TextBlock x:Name="CycleText" Text="等待同步" HorizontalAlignment="Center" Foreground="{DynamicResource QuietBrush}" FontSize="10" Margin="0,-2,0,0" />
+            <TextBlock x:Name="CycleText" Text="等待同步" HorizontalAlignment="Center" Foreground="{DynamicResource QuietBrush}" FontSize="10" Margin="0,5,0,0" />
           </StackPanel>
         </Grid>
 
@@ -458,8 +448,12 @@
           </Grid.RowDefinitions>
 
           <Grid Grid.Row="0" Cursor="SizeAll">
-            <TextBlock x:Name="HeaderTitle" Text="Codex · —" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" FontSize="26" FontWeight="SemiBold" />
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="HeaderTitle" Grid.Column="0" Text="Codex · —" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" FontSize="26" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
               <Button x:Name="SettingsButton" Style="{StaticResource SmallIconButtonStyle}" ToolTip="设置" AutomationProperties.Name="打开设置" Click="SettingsButton_Click">
                 <Path Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource IconBrush}" Data="M19.43,12.98 C19.47,12.66 19.5,12.33 19.5,12 C19.5,11.67 19.47,11.34 19.43,11.02 L21.54,9.37 C21.73,9.22 21.78,8.95 21.66,8.73 L19.66,5.27 C19.54,5.05 19.29,4.96 19.06,5.05 L16.57,6.05 C16.05,5.65 15.48,5.32 14.87,5.07 L14.49,2.42 C14.45,2.18 14.25,2 14,2 L10,2 C9.75,2 9.55,2.18 9.51,2.42 L9.13,5.07 C8.52,5.32 7.95,5.65 7.43,6.05 L4.94,5.05 C4.71,4.96 4.46,5.05 4.34,5.27 L2.34,8.73 C2.22,8.95 2.27,9.22 2.46,9.37 L4.57,11.02 C4.53,11.34 4.5,11.67 4.5,12 C4.5,12.33 4.53,12.66 4.57,12.98 L2.46,14.63 C2.27,14.78 2.22,15.05 2.34,15.27 L4.34,18.73 C4.46,18.95 4.71,19.04 4.94,18.95 L7.43,17.95 C7.95,18.35 8.52,18.68 9.13,18.93 L9.51,21.58 C9.55,21.82 9.75,22 10,22 L14,22 C14.25,22 14.45,21.82 14.49,21.58 L14.87,18.93 C15.48,18.68 16.05,18.35 16.57,17.95 L19.06,18.95 C19.29,19.04 19.54,18.95 19.66,18.73 L21.66,15.27 C21.78,15.05 21.73,14.78 21.54,14.63 Z M12,15.5 A3.5,3.5 0 1 1 12,8.5 A3.5,3.5 0 0 1 12,15.5 Z" />
               </Button>
@@ -479,26 +473,29 @@
           </Grid>
 
           <Grid Grid.Row="1" Margin="0,7,0,0">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <Border x:Name="AvatarFrame" Width="51" Height="51" CornerRadius="26" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" ClipToBounds="True">
-                <Grid>
-                  <Image x:Name="ProjectLogoImage" Source="/CodeXUsageFloat;component/Assets/CodeXLogo.png" Stretch="Uniform" Margin="3" />
-                  <Image x:Name="AvatarImage" Visibility="Collapsed" Stretch="UniformToFill" />
-                </Grid>
-              </Border>
-              <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
-                <TextBlock x:Name="AccountNameText" Text="Codex 账户" Foreground="{DynamicResource InkBrush}" FontSize="21" FontWeight="SemiBold" MaxWidth="370" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="ResetSummaryText" Text="7d 周期 · 等待同步" Foreground="{DynamicResource MutedBrush}" FontSize="14" Margin="0,5,0,0" />
-              </StackPanel>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" x:Name="AvatarFrame" Width="51" Height="51" CornerRadius="26" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" ClipToBounds="True">
+              <Grid>
+                <Image x:Name="ProjectLogoImage" Source="/CodeXUsageFloat;component/Assets/CodeXLogo.png" Stretch="Uniform" Margin="3" />
+                <Image x:Name="AvatarImage" Visibility="Collapsed" Stretch="UniformToFill" />
+              </Grid>
+            </Border>
+            <StackPanel Grid.Column="1" Margin="13,0,0,0" VerticalAlignment="Center" MinWidth="0">
+              <TextBlock x:Name="AccountNameText" Text="Codex 账户" Foreground="{DynamicResource InkBrush}" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="ResetSummaryText" Text="7d 周期 · 等待同步" Foreground="{DynamicResource MutedBrush}" FontSize="14" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </Grid>
 
           <Grid Grid.Row="2" Margin="0,3,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <Ellipse Width="10" Height="10" Fill="#24B98C" Margin="0,0,13,0" />
-              <TextBlock x:Name="ModelText" Text="Codex CLI" Foreground="{DynamicResource InkBrush}" FontSize="16" FontWeight="SemiBold" MaxWidth="380" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-            </StackPanel>
+            <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Ellipse Grid.Column="0" Width="10" Height="10" Fill="#24B98C" Margin="0,0,13,0" />
+              <TextBlock Grid.Column="1" x:Name="ModelText" Text="Codex CLI" Foreground="{DynamicResource InkBrush}" FontSize="16" FontWeight="SemiBold" MinWidth="0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+            </Grid>
             <TextBlock x:Name="RemainingText" Grid.Column="1" Text="剩余 —" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" FontSize="16" FontWeight="SemiBold" MinWidth="92" TextAlignment="Right" />
           </Grid>
 
@@ -506,16 +503,19 @@
             <StackPanel VerticalAlignment="Bottom">
               <StackPanel Orientation="Horizontal">
                 <Ellipse Width="10" Height="10" Fill="#31C567" Margin="0,0,13,0" />
-                <TextBlock x:Name="StatusText" Text="正在等待 CodeX" Foreground="{DynamicResource SuccessBrush}" FontSize="15" MaxWidth="500" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="StatusText" Text="正在等待 CodeX" Foreground="{DynamicResource SuccessBrush}" FontSize="15" MinWidth="0" TextTrimming="CharacterEllipsis" />
               </StackPanel>
-              <StackPanel Orientation="Horizontal" Margin="0,15,0,0">
-                <TextBlock x:Name="FooterText" Text="可用重置次数：— · 等待更新时间" Foreground="{DynamicResource QuietBrush}" FontSize="11" MaxWidth="360" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="CreditsText" Text="" Foreground="{DynamicResource QuietBrush}" FontSize="11" Margin="20,0,0,0" MaxWidth="120" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
+              <Grid Margin="0,15,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" x:Name="FooterText" Text="可用重置次数：— · 等待更新时间" Foreground="{DynamicResource QuietBrush}" FontSize="11" MinWidth="0" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" x:Name="CreditsText" Text="" Foreground="{DynamicResource QuietBrush}" FontSize="11" Margin="20,0,0,0" MaxWidth="120" TextTrimming="CharacterEllipsis" />
+              </Grid>
             </StackPanel>
           </Grid>
         </Grid>
-      </Grid>
+          </Grid>
+        </Grid>
+      </Viewbox>
 
       <!-- Square widget -->
       <Grid x:Name="WidgetView" Visibility="Collapsed" Background="Transparent" ClipToBounds="True">
@@ -539,12 +539,20 @@
                Viewbox the ring follows the resizable grid while the text keeps
                its fixed FontSize, making the percentage look oversized. -->
           <Viewbox Stretch="Uniform" StretchDirection="Both">
-            <Grid Width="220" Height="220">
-              <controls:ProgressRing x:Name="WidgetRing" Value="0" StrokeThickness="12" ProgressBrush="{DynamicResource AccentBrush}" TrackBrush="{DynamicResource RingTrackBrush}" />
-              <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock x:Name="WidgetPercentText" Text="—" HorizontalAlignment="Center" Foreground="{DynamicResource InkBrush}" FontSize="38" FontWeight="Bold" />
-                <TextBlock Text="剩余" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" />
-              </StackPanel>
+            <Grid Width="220" Height="250">
+              <Grid Width="220" Height="220" HorizontalAlignment="Center" VerticalAlignment="Top">
+                <controls:ProgressRing x:Name="WidgetRing" Value="0" StrokeThickness="12" ProgressBrush="{DynamicResource AccentBrush}" TrackBrush="{DynamicResource RingTrackBrush}" />
+                <Grid Margin="29">
+                  <controls:ProgressRing x:Name="WidgetWeeklyRing" Value="0" StrokeThickness="8" ProgressBrush="{DynamicResource SuccessBrush}" TrackBrush="{DynamicResource RingTrackBrush}" />
+                </Grid>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <TextBlock x:Name="WidgetPercentText" Text="—" HorizontalAlignment="Center" Foreground="{DynamicResource InkBrush}" FontSize="26" FontWeight="Bold" />
+                  <TextBlock x:Name="WidgetFiveHourLabel" Text="五小时" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}" FontSize="9" />
+                  <TextBlock x:Name="WidgetWeeklyPercentText" Text="—" HorizontalAlignment="Center" Foreground="{DynamicResource InkBrush}" FontSize="17" FontWeight="Bold" Margin="0,2,0,0" />
+                  <TextBlock x:Name="WidgetWeeklyLabel" Text="周额度" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}" FontSize="9" />
+                </StackPanel>
+              </Grid>
+              <TextBlock x:Name="WidgetResetText" Text="五小时 · —   周额度 · —" VerticalAlignment="Bottom" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}" FontSize="9" Margin="0,0,0,2" />
             </Grid>
           </Viewbox>
         </Grid>
@@ -557,12 +565,13 @@
         <!-- Edge strips use the same layout scale as the native window. -->
         <Grid x:Name="HorizontalEdgeView" Visibility="Visible" Margin="12,0" MinHeight="28">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-          <Image Grid.Column="0" Width="22" Height="22" Source="/CodeXUsageFloat;component/Assets/CodeXLogo.png" Stretch="Uniform" />
-          <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <ProgressBar x:Name="HorizontalEdgeProgress" Width="136" Height="4" Minimum="0" Maximum="100" Value="0" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource LineBrush}" BorderThickness="0" VerticalAlignment="Center" />
-            <TextBlock x:Name="HorizontalEdgePercent" Text="—" Foreground="{DynamicResource InkBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
-          </StackPanel>
-          <TextBlock Grid.Column="2" x:Name="HorizontalEdgeReset" Text="重置 —" Foreground="{DynamicResource MutedBrush}" FontSize="10" MinWidth="104" Margin="18,0,0,0" TextWrapping="NoWrap" TextTrimming="None" TextAlignment="Right" HorizontalAlignment="Right" VerticalAlignment="Center" />
+          <Image Grid.Column="0" Width="22" Height="22" Margin="0,0,10,0" Source="/CodeXUsageFloat;component/Assets/CodeXLogo.png" Stretch="Uniform" />
+          <Grid Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <ProgressBar Grid.Column="0" x:Name="HorizontalEdgeProgress" MinWidth="96" Height="4" Minimum="0" Maximum="100" Value="0" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource LineBrush}" BorderThickness="0" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" x:Name="HorizontalEdgePercent" Text="—" Foreground="{DynamicResource InkBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" MinWidth="36" Margin="8,0,0,0" TextWrapping="NoWrap" TextAlignment="Right" />
+          </Grid>
+          <TextBlock Grid.Column="2" x:Name="HorizontalEdgeReset" Text="重置 —" Foreground="{DynamicResource MutedBrush}" FontSize="10" MinWidth="104" MaxWidth="156" Margin="0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Right" HorizontalAlignment="Right" VerticalAlignment="Center" />
         </Grid>
         <StackPanel x:Name="VerticalEdgeView" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" MinHeight="180">
           <Image Width="22" Height="22" Source="/CodeXUsageFloat;component/Assets/CodeXLogo.png" Stretch="Uniform" />
@@ -574,6 +583,7 @@
 
       <!-- Settings -->
       <Border x:Name="SettingsView"
+              Panel.ZIndex="200"
               Visibility="Collapsed"
               Background="{DynamicResource CardBrush}"
               CornerRadius="30"
@@ -624,12 +634,16 @@
                   </StackPanel>
                 </Grid>
                 <Grid Margin="0,15,0,0">
-                  <StackPanel><TextBlock Text="登录时启动" Foreground="{DynamicResource InkBrush}" FontSize="11" /><TextBlock Text="Windows 启动时自动显示悬浮窗" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" /></StackPanel>
-                  <CheckBox x:Name="LaunchOnStartToggle" Style="{StaticResource ToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" IsChecked="True" AutomationProperties.Name="登录时启动" Click="LaunchOnStartToggle_Click" />
+                  <StackPanel><TextBlock Text="开机自启动" Foreground="{DynamicResource InkBrush}" FontSize="11" /><TextBlock Text="登录 Windows 后自动显示悬浮窗" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" /></StackPanel>
+                  <CheckBox x:Name="LaunchOnStartToggle" Style="{StaticResource ToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" IsChecked="True" AutomationProperties.Name="开机自启动" Click="LaunchOnStartToggle_Click" />
                 </Grid>
                 <Grid Margin="0,15,0,0">
                   <StackPanel><TextBlock Text="刷新频率" Foreground="{DynamicResource InkBrush}" FontSize="11" /><TextBlock Text="CLI 状态检查的间隔" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" /></StackPanel>
                   <ComboBox x:Name="RefreshIntervalCombo" HorizontalAlignment="Right" Style="{StaticResource FlatComboBoxStyle}" AutomationProperties.Name="刷新频率" SelectedIndex="0" SelectionChanged="RefreshIntervalCombo_SelectionChanged"><ComboBoxItem Content="每 1 分钟" Tag="1" /><ComboBoxItem Content="每 5 分钟" Tag="5" /><ComboBoxItem Content="手动" Tag="0" /></ComboBox>
+                </Grid>
+                <Grid Margin="0,15,0,0">
+                  <StackPanel><TextBlock Text="吸附条显示额度" Foreground="{DynamicResource InkBrush}" FontSize="11" /><TextBlock Text="选择吸附到屏幕边缘时显示五小时或周额度" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" /></StackPanel>
+                  <ComboBox x:Name="EdgeUsageWindowCombo" HorizontalAlignment="Right" Style="{StaticResource FlatComboBoxStyle}" AutomationProperties.Name="吸附条显示额度" SelectedIndex="0" SelectionChanged="EdgeUsageWindowCombo_SelectionChanged"><ComboBoxItem Content="五小时" Tag="FiveHour" /><ComboBoxItem Content="周额度" Tag="Weekly" /></ComboBox>
                 </Grid>
                 <Button x:Name="OpenUsagePageButton" Style="{StaticResource PillButtonStyle}" HorizontalAlignment="Left" Content="打开官方用量面板" Margin="0,17,0,0" Click="OpenUsagePageButton_Click" />
               </StackPanel>

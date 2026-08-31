@@ -87,6 +87,8 @@ public sealed class CodexCliUsageProvider : IUsageProvider
                 AccountName = string.IsNullOrWhiteSpace(accountName) ? snapshot.AccountName : accountName,
                 AccountEmail = account?.Email ?? snapshot.AccountEmail,
                 Plan = usage.Plan == PlanTier.Unknown ? account?.Plan ?? snapshot.Plan : usage.Plan,
+                FiveHourWindow = usage.FiveHourWindow,
+                WeeklyWindow = usage.WeeklyWindow,
             };
         }
         catch (OperationCanceledException)
@@ -263,7 +265,11 @@ public sealed class CodexOutputParser
     public UsageSnapshot Parse(string raw)
     {
         var text = raw.Replace("\r", string.Empty);
-        var remaining = ParseRemaining(text);
+        var fiveHour = ParseWindowLine(text, "5h");
+        var weekly = ParseWindowLine(text, "weekly");
+        var knownWindows = new[] { fiveHour?.RemainingPercent, weekly?.RemainingPercent }
+            .Where(value => value.HasValue).Select(value => value!.Value).ToArray();
+        var remaining = knownWindows.Length > 0 ? knownWindows.Min() : ParseRemaining(text);
         var credit = ParseDecimal(text, @"(?im)\bcredits?\s*[:：]\s*\$?\s*(?<value>[0-9]+(?:[.,][0-9]+)?)");
         var resets = ParseInt(text, @"(?im)\b(?:available\s+)?resets?\s*(?:available)?\s*[:：]?\s*(?<value>\d+)");
         var model = ParseText(text, @"(?im)\bmodel\s*[:：]\s*(?<value>[^\r\n]+)") ?? "Codex";
@@ -282,7 +288,27 @@ public sealed class CodexOutputParser
             credit,
             DateTimeOffset.Now,
             UsageSource.Clipboard,
-            warning);
+            warning)
+        {
+            FiveHourWindow = fiveHour,
+            WeeklyWindow = weekly,
+        };
+    }
+
+    private static UsageWindowSnapshot? ParseWindowLine(string text, string label)
+    {
+        var line = Regex.Match(text, $"(?im)^\\s*{Regex.Escape(label)}\\s+limit\\s*:.*?(?<value>\\d{{1,3}})\\s*%\\s*(?:left|remaining|available|剩余)(?<tail>[^\\r\\n]*)");
+        if (!line.Success || !int.TryParse(line.Groups["value"].Value, out var remaining)) return null;
+
+        DateTimeOffset? reset = null;
+        var resetText = Regex.Match(line.Groups["tail"].Value, @"(?i)resets?\\s+(?<value>.+)$").Groups["value"].Value.Trim();
+        if (!string.IsNullOrWhiteSpace(resetText)
+            && DateTimeOffset.TryParse(resetText, CultureInfo.CurrentCulture, DateTimeStyles.AllowWhiteSpaces, out var parsed))
+        {
+            reset = parsed;
+        }
+
+        return new UsageWindowSnapshot(Math.Clamp(remaining, 0, 100), reset);
     }
 
     private static int? ParseRemaining(string text)
