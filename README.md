@@ -11,8 +11,17 @@ Windows 原生 CodeX/Codex 用量悬浮窗。它使用 WPF 和 .NET 8 构建，�
 - 登录设置：在应用内打开官方浏览器授权流程，登录完成后自动同步额度，也可以退出当前悬浮窗会话。
 - 三种显示形态：
   - **完整卡片**：显示账户资料、额度环、模型、额度窗口和更新时间。
+
+    <img width="516" height="170" alt="PixPin_2026-08-31_10-51-44" src="https://github.com/user-attachments/assets/773e9f7a-23d6-4299-be8f-cdd5d6ad0f25" />
   - **小组件模式**：缩小为正方形，突出显示额度环。
+
+    <img width="229" height="229" alt="PixPin_2026-08-31_10-52-01" src="https://github.com/user-attachments/assets/b7bd5819-2092-40c1-8874-5423e026f237" />
   - **边缘吸附**：靠近屏幕四边后变为紧凑信息条，可选择显示五小时额度或周额度。
+
+    <img width="278" height="33" alt="PixPin_2026-08-31_10-52-16" src="https://github.com/user-attachments/assets/2338090e-ee28-495f-8f27-49b197f368ef" />
+
+    <img width="46" height="150" alt="PixPin_2026-08-31_10-52-23" src="https://github.com/user-attachments/assets/0a8c910a-c4cd-4fee-9998-2f293f97a209" />
+
 - 可拖动和调整窗口大小，支持多显示器与 PerMonitorV2 高 DPI。
 - 锁定模式：窗口保持置顶并穿透鼠标事件；点击锁图标可以解锁。
 - 系统托盘：支持打开窗口、进入设置、锁定/解锁和退出应用。
