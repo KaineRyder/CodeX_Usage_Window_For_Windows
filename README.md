@@ -7,6 +7,7 @@ Windows 原生 CodeX/Codex 用量悬浮窗。它使用 WPF 和 .NET 8 构建，�
 ## 功能
 
 - 实时显示五小时额度和周额度、剩余百分比、重置时间、可用重置次数、credit、账户和会员等级。
+- <img width="535" height="189" alt="PixPin_2026-08-31_10-51-16" src="https://github.com/user-attachments/assets/99b1860c-0eb0-4a27-b01d-a1b7de6c5fba" />
 - 登录设置：在应用内打开官方浏览器授权流程，登录完成后自动同步额度，也可以退出当前悬浮窗会话。
 - 三种显示形态：
   - **完整卡片**：显示账户资料、额度环、模型、额度窗口和更新时间。
